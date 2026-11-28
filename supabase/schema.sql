@@ -1751,3 +1751,68 @@ begin
     end if;
   end loop;
 end $$;
+
+
+-- ═════════════════════════════════════════════════════════════
+-- 15. COLA DE IMPRESIÓN
+--    Cualquiera (p. ej. un jefe desde su iPhone) toca "Enviar a imprimir";
+--    el dispositivo de la tienda que tiene la impresora (Android con RawBT
+--    o el computador) recibe el ticket al instante (tiempo real) y lo imprime.
+--    estado: pendiente → impreso | cancelado. Se limpian a los 7 días.
+-- ═════════════════════════════════════════════════════════════
+create table if not exists public.cola_impresion (
+  id           uuid primary key default gen_random_uuid(),
+  creado_en    timestamptz not null default now(),
+  creado_por   text not null,
+  titulo       text not null check (char_length(titulo) between 1 and 80),
+  ticket       jsonb not null check (jsonb_typeof(ticket) = 'array' and jsonb_array_length(ticket) <= 200),
+  estado       text not null default 'pendiente' check (estado in ('pendiente','impreso','cancelado')),
+  resuelto_en  timestamptz,
+  resuelto_por text
+);
+create index if not exists cola_impresion_estado_idx on public.cola_impresion (estado, creado_en desc);
+
+alter table public.cola_impresion enable row level security;
+revoke all on public.cola_impresion from anon, authenticated;
+grant select on public.cola_impresion to authenticated;
+drop policy if exists "leer cola_impresion" on public.cola_impresion;
+create policy "leer cola_impresion" on public.cola_impresion for select to authenticated using ((select public.es_permitido()));
+
+create or replace function public.enviar_a_imprimir(p_titulo text, p_ticket jsonb)
+returns uuid language plpgsql security definer set search_path = ''
+as $$
+declare yo text := public.requiere_permiso(); nuevo uuid;
+begin
+  if jsonb_typeof(p_ticket) <> 'array' or jsonb_array_length(p_ticket) = 0 or pg_column_size(p_ticket) > 30000 then
+    raise exception 'Ticket inválido' using errcode = '22023';
+  end if;
+  delete from public.cola_impresion where creado_en < now() - interval '7 days';
+  insert into public.cola_impresion (creado_por, titulo, ticket)
+  values (yo, left(trim(coalesce(p_titulo, 'Ticket')), 80), p_ticket) returning id into nuevo;
+  return nuevo;
+end;
+$$;
+
+create or replace function public.resolver_impresion(p_id uuid, p_estado text)
+returns void language plpgsql security definer set search_path = ''
+as $$
+declare yo text := public.requiere_permiso();
+begin
+  if p_estado not in ('impreso','cancelado') then raise exception 'Estado inválido' using errcode = '22023'; end if;
+  update public.cola_impresion set estado = p_estado, resuelto_en = now(), resuelto_por = yo
+  where id = p_id and estado = 'pendiente';
+end;
+$$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['enviar_a_imprimir(text,jsonb)', 'resolver_impresion(uuid,text)'] loop
+    execute format('revoke all on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'cola_impresion') then
+    alter publication supabase_realtime add table public.cola_impresion;
+  end if;
+end $$;

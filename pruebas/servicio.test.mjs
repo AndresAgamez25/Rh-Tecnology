@@ -55,7 +55,13 @@ test('dinero: separador de miles como en Colombia', async () => {
 test('aviso al técnico: sin claves y sin número interno', async () => {
   const { mensajeTecnico } = await import('../js/servicio/whatsapp.js');
   const m = mensajeTecnico({ numero: 88, tecnico: 'Osman', cliente: 'Ana', equipo: 'Redmi 13C', claves: [{ tipo: 'pin', valor: '4321' }] });
-  assert.match(m, /Osman/);
+  assert.match(m, /Técnico asignado: Osman/);
   assert.match(m, /tiene 1 clave/);
   assert.ok(!m.includes('4321') && !m.includes('88'));
+});
+
+test('el aviso del taller siempre va a Osman', async () => {
+  const { AVISO_TALLER, telefonoInternacional } = await import('../js/servicio/whatsapp.js');
+  assert.equal(AVISO_TALLER.nombre, 'Osman');
+  assert.equal(telefonoInternacional(AVISO_TALLER.telefono), '573107356970');
 });

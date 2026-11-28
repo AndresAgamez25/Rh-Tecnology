@@ -278,7 +278,7 @@ function vistaFicha({ orden: o, eventos, pagos, fotos }) {
         el('div', { class: 'st-botones' },
           o.telefono ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => wa.abrirWhatsApp(o.telefono, `Hola ${o.cliente.split(' ')[0]} 👋, le escribe *RH Tecnology*.`) }, '💬 WhatsApp') : null,
           o.telefono ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => avisarCliente(o) }, '🔁 Reenviar recibido') : null,
-          !entregado ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => avisarTecnico(o) }, `📣 Avisar a ${o.tecnico}`) : null,
+          !entregado ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => avisarTecnico(o) }, `📣 Avisar a ${wa.AVISO_TALLER.nombre}`) : null,
           el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => (entregado
             ? imprimirTicket('Recibo de entrega', ticketEntrega(o, pagos))
             : imprimirTicket('Comprobante', ticketOrden(o, pagos))) }, '🖨️ Imprimir'),
@@ -691,12 +691,12 @@ function avisarCliente(o, abono = o.pagado || 0) {
   datos.agregarEvento(o.id, 'whatsapp', 'Se envió el comprobante de recibido por WhatsApp.').catch(() => {});
 }
 
-/** Abre WhatsApp con el aviso para el técnico asignado (Osman o Erwin). */
+/** Abre WhatsApp con el aviso para Osman (siempre, sin importar a quién se asigne el equipo). */
 function avisarTecnico(o) {
-  const numero = wa.TELEFONOS_TECNICOS[o.tecnico] ?? '';
-  if (!numero) toast(`Falta el número de ${o.tecnico}: elige su contacto a mano.`, 5000);
-  wa.abrirWhatsApp(numero, wa.mensajeTecnico(o));
-  datos.agregarEvento(o.id, 'whatsapp', `Se avisó a ${o.tecnico} por WhatsApp que llegó el equipo.`).catch(() => {});
+  const { nombre, telefono } = wa.AVISO_TALLER;
+  if (!telefono) toast(`Falta el número de ${nombre}: elige su contacto a mano.`, 5000);
+  wa.abrirWhatsApp(telefono, wa.mensajeTecnico(o));
+  datos.agregarEvento(o.id, 'whatsapp', `Se avisó a ${nombre} por WhatsApp que llegó el equipo.`).catch(() => {});
 }
 
 async function imprimirComprobante(o) {
@@ -719,7 +719,7 @@ function hojaAvisos(o, abono) {
     return [
       el('p', { class: 'st-nota', text: 'Toca cada botón: se abre WhatsApp con el mensaje ya escrito y solo tocas "Enviar".' }),
       o.telefono ? boton('💬 Comprobante al cliente', 'btn-whatsapp', () => avisarCliente(o, abono)) : null,
-      boton(`🔧 Avisar a ${o.tecnico}`, 'btn-whatsapp', () => avisarTecnico(o)),
+      boton(`🔧 Avisar a ${wa.AVISO_TALLER.nombre}`, 'btn-whatsapp', () => avisarTecnico(o)),
       boton('🖨️ Imprimir comprobante', 'btn-secundario', () => imprimirComprobante(o)),
       el('button', { type: 'button', class: 'btn btn-principal st-ancho', onclick: () => cerrar(true) }, 'Listo · ver la ficha'),
     ];

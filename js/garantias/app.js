@@ -17,6 +17,8 @@ import { prepararFoto } from '../media.js';
 import { DIAS_GARANTIA, sumarHabiles, habilesEntre, aISO, deISO } from './habiles.js';
 import { TIPOS, nombreEquipo, mensajeRecibida, mensajeRespuesta, mensajeEntregada } from './mensajes.js';
 import * as P from './productos.js';
+import { imprimirTicket } from '../impresion.js';
+import { ticketGarantia } from '../tickets.js';
 
 const ICONO = { celular: '📱', sonido: '🔊', otro: '📦' };
 // Lo que suele traer cada tipo de equipo (más "Otro" para escribir)
@@ -276,8 +278,9 @@ function vistaFicha({ garantia: g, eventos, fotos }) {
         barraPlazo(g)) : null,
       seccion('👤 Cliente',
         datosLista([['Nombre', g.cliente], ['Cédula', g.cedula], ['Teléfono', g.telefono]]),
-        g.telefono ? el('div', { class: 'st-botones' },
-          el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => abrirWhatsApp(g.telefono, `Hola ${g.cliente.split(' ')[0]} 👋, le escribe *RH Tecnology*.`) }, '💬 WhatsApp')) : null),
+        el('div', { class: 'st-botones' },
+          g.telefono ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => abrirWhatsApp(g.telefono, `Hola ${g.cliente.split(' ')[0]} 👋, le escribe *RH Tecnology*.`) }, '💬 WhatsApp') : null,
+          el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => imprimirGarantia(g) }, '🖨️ Imprimir comprobante'))),
       seccion(`${ICONO[g.tipo]} Equipo`,
         datosLista([
           ['Tipo', g.tipo === 'otro' ? `Otro: ${g.tipo_otro || '—'}` : TIPOS[g.tipo].slice(3)],
@@ -355,6 +358,10 @@ function acciones(g) {
 }
 
 // ── Acciones ─────────────────────────────────────────────────
+
+function imprimirGarantia(g) {
+  return imprimirTicket('Comprobante de garantía', ticketGarantia(g, { nombreEquipo: nombreEquipo(g), fechaMaxima: fechaMaxima.format(deISO(g.limite)) }));
+}
 
 async function trabajar(promesa, exito) {
   try {
@@ -522,6 +529,9 @@ function abrirRecibir() {
       const g = await datos.crear({ ...f, valor_compra: Number(f.valor_compra) || 0, limite: aISO(limite) });
       for (const x of fotos) await datos.subirFoto(g.id, x.blob, x.etiqueta, 'recibido').catch((e) => console.error(e));
       toast('🛡️ Garantía recibida');
+      if (await confirmar({ titulo: '🖨️ ¿Imprimir comprobante?', mensaje: 'Con los datos del equipo y la fecha máxima de respuesta.', textoAceptar: '🖨️ Imprimir', peligro: false })) {
+        await imprimirGarantia(g);
+      }
       if (g.telefono) {
         const enviar = await confirmar({ titulo: '¿Avisar al cliente?', mensaje: 'Se abre WhatsApp Business con el comprobante: equipo, falla y el tiempo de respuesta (30 días hábiles).',
           textoAceptar: '💬 Enviar comprobante', peligro: false });

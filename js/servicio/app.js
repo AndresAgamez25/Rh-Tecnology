@@ -8,6 +8,8 @@
 import { el, toast, confirmar } from '../ui.js';
 import * as datos from './datos.js';
 import { abrirHoja } from './hoja.js';
+import { imprimirTicket } from '../impresion.js';
+import { ticketOrden, ticketEntrega, ticketCaja } from '../tickets.js';
 import { seccion, campoTexto, botonesHoja, selectorUnico, selectorVarios } from './formulario.js';
 import { dibujoPatron, crearEditorPatron } from '../patron.js';
 import * as wa from './whatsapp.js';
@@ -275,6 +277,9 @@ function vistaFicha({ orden: o, eventos, pagos, fotos }) {
       seccion('👤 Cliente y equipo', datosCliente,
         el('div', { class: 'st-botones' },
           o.telefono ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => wa.abrirWhatsApp(o.telefono, `Hola ${o.cliente.split(' ')[0]} 👋, le escribe *RH Tecnology*.`) }, '💬 WhatsApp') : null,
+          el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => (entregado
+            ? imprimirTicket('Recibo de entrega', ticketEntrega(o, pagos))
+            : imprimirTicket('Comprobante', ticketOrden(o, pagos))) }, '🖨️ Imprimir'),
           !entregado ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => editarDatos(o) }, '✏️ Editar datos') : null)),
       seccionClaves(o, entregado),
       seccion('🧾 Historial del arreglo', historial(eventos),
@@ -689,6 +694,8 @@ async function abrirCaja() {
       ...Object.entries(METODOS).map(([m, t]) => el('div', {}, el('small', { text: t }), el('b', { text: pesos(por[m]) }))),
       el('div', { class: 'st-caja-total' }, el('small', { text: 'Total' }), el('b', { text: pesos(total) }))),
     el('p', { class: 'st-nota', text: `${pagos.length} ${pagos.length === 1 ? 'pago' : 'pagos'} hoy (abonos y pagos al entregar).` }),
+    el('button', { type: 'button', class: 'btn btn-secundario st-ancho', onclick: () => { cerrar(); imprimirTicket('Caja del día', ticketCaja(por, total, pagos.length)); } },
+      '🖨️ Imprimir caja del día'),
     el('button', { type: 'button', class: 'btn btn-secundario st-ancho', onclick: () => { cerrar(); window.dispatchEvent(new CustomEvent('rh:copia')); } },
       '⬇️ Descargar copia de seguridad (todo)'),
   ]);
@@ -804,6 +811,11 @@ async function abrirRecibir() {
       const o = await datos.crearOrden({ ...f, trabajos, descuento, precio: total, abono: Number(f.abono) || 0 });
       for (const b of fotos) await datos.subirFoto(o.id, b, 'Al recibir', 'recibido').catch((e) => console.error(e));
       toast('📥 Equipo recibido');
+      const imprimir = await confirmar({ titulo: '🖨️ ¿Imprimir comprobante?', mensaje: 'Para entregarle al cliente: equipo, trabajos, abono, saldo y condiciones.',
+        textoAceptar: '🖨️ Imprimir', peligro: false });
+      if (imprimir) {
+        try { const d = await datos.detalle(o.id); await imprimirTicket('Comprobante', ticketOrden(d.orden, d.pagos)); } catch (e) { console.error(e); }
+      }
       if (o.telefono) {
         const enviar = await confirmar({ titulo: '¿Avisar al cliente?', mensaje: 'Se abre WhatsApp Business con el comprobante (equipo, valor, abono y condiciones del taller).', textoAceptar: '💬 Enviar comprobante', peligro: false });
         if (enviar) {

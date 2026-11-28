@@ -38,6 +38,8 @@ const ARCHIVOS = [
   './js/servicio/trabajos.js',
   './js/orden.js',
   './js/dinero.js',
+  './js/impresion.js',
+  './js/tickets.js',
   './js/servicio/formulario.js',
   './js/garantias/app.js',
   './js/garantias/datos.js',

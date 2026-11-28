@@ -13,6 +13,13 @@ export const NEGOCIO = {
   firma: 'Atentamente, la Administración.',
 };
 
+// WhatsApp de los técnicos (solo dígitos, con o sin el 57). Se usa para avisarles cuando llega un equipo.
+// Si un número queda vacío, WhatsApp se abre para elegir el contacto a mano.
+export const TELEFONOS_TECNICOS = {
+  Osman: '',
+  Erwin: '',
+};
+
 export const pesos = (n) => `$${Number(n || 0).toLocaleString('es-CO')}`;
 export const primerNombre = (nombre) => String(nombre || '').trim().split(/\s+/)[0] || '';
 export const pie = () => `📍 ${NEGOCIO.nombre} · ${NEGOCIO.lugar}\n${NEGOCIO.horario.split(' · ').map((h) => `🕗 ${h}`).join('\n')}`;
@@ -106,6 +113,27 @@ export function mensajeListo(o, pasosTodos, enlace) {
     '',
     pie(),
   ].filter((l) => l !== null).filter((l, i, t) => l !== '' || (i > 0 && t[i - 1] !== '')).join('\n');
+}
+
+/** Aviso interno al técnico cuando llega un equipo (sin claves: se ven en la app). */
+export function mensajeTecnico(o) {
+  const trabajos = Array.isArray(o.trabajos) ? o.trabajos : [];
+  const lista = (arr, otro) => [...(arr ?? []), otro].filter(Boolean).join(', ');
+  return [
+    `🔧 *Llegó un equipo nuevo al taller* — ${primerNombre(o.tecnico)}`,
+    '',
+    `📱 *${o.equipo || 'Equipo'}*`,
+    `👤 Cliente: ${o.cliente}`,
+    o.problema ? `⚠️ Problema: ${o.problema}` : null,
+    trabajos.length ? `🧾 Trabajos: ${trabajos.map((t) => `${t.descripcion} ${pesos(t.precio)}`).join(' + ')}${o.descuento ? ` (descuento ${pesos(o.descuento)})` : ''}` : null,
+    o.precio ? `💵 Total cotizado: ${pesos(o.precio)}` : null,
+    lista(o.llego_con, o.llego_con_otro) ? `📦 Llegó con: ${lista(o.llego_con, o.llego_con_otro)}` : null,
+    lista(o.estado_recibido, o.estado_recibido_otro) ? `🔍 Estado: ${lista(o.estado_recibido, o.estado_recibido_otro)}` : null,
+    Array.isArray(o.claves) && o.claves.length ? `🔒 Bloqueo: ${o.claves.length === 1 ? 'tiene 1 clave' : `tiene ${o.claves.length} claves posibles`} (míralas en la app)` : '🔓 Sin clave',
+    o.creado_por ? `📥 Lo recibió: ${o.creado_por}` : null,
+    '',
+    'Míralo en la app: Servicio técnico › Activos.',
+  ].filter((l) => l !== null).join('\n');
 }
 
 /** Al entregar el equipo: agradecimiento. */

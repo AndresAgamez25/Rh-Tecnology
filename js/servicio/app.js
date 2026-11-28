@@ -277,6 +277,8 @@ function vistaFicha({ orden: o, eventos, pagos, fotos }) {
       seccion('👤 Cliente y equipo', datosCliente,
         el('div', { class: 'st-botones' },
           o.telefono ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => wa.abrirWhatsApp(o.telefono, `Hola ${o.cliente.split(' ')[0]} 👋, le escribe *RH Tecnology*.`) }, '💬 WhatsApp') : null,
+          o.telefono ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => avisarCliente(o) }, '🔁 Reenviar recibido') : null,
+          !entregado ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => avisarTecnico(o) }, `📣 Avisar a ${o.tecnico}`) : null,
           el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => (entregado
             ? imprimirTicket('Recibo de entrega', ticketEntrega(o, pagos))
             : imprimirTicket('Comprobante', ticketOrden(o, pagos))) }, '🖨️ Imprimir'),
@@ -680,6 +682,50 @@ async function cobrarYEntregar(o) {
   }
 }
 
+// ── Avisos al recibir un equipo (cliente, técnico, impresora) ──
+
+/** Abre WhatsApp con el comprobante de recibido para el cliente. Sirve para enviar y para REENVIAR. */
+function avisarCliente(o, abono = o.pagado || 0) {
+  if (!o.telefono) { toast('Esta orden no tiene teléfono del cliente.'); return; }
+  wa.abrirWhatsApp(o.telefono, wa.mensajeRecibido(o, abono));
+  datos.agregarEvento(o.id, 'whatsapp', 'Se envió el comprobante de recibido por WhatsApp.').catch(() => {});
+}
+
+/** Abre WhatsApp con el aviso para el técnico asignado (Osman o Erwin). */
+function avisarTecnico(o) {
+  const numero = wa.TELEFONOS_TECNICOS[o.tecnico] ?? '';
+  if (!numero) toast(`Falta el número de ${o.tecnico}: elige su contacto a mano.`, 5000);
+  wa.abrirWhatsApp(numero, wa.mensajeTecnico(o));
+  datos.agregarEvento(o.id, 'whatsapp', `Se avisó a ${o.tecnico} por WhatsApp que llegó el equipo.`).catch(() => {});
+}
+
+async function imprimirComprobante(o) {
+  try {
+    const d = await datos.detalle(o.id);
+    await imprimirTicket('Comprobante', ticketOrden(d.orden, d.pagos));
+  } catch (e) { console.error(e); toast('No se pudo preparar la impresión.'); }
+}
+
+/** Hoja con los avisos de un equipo recién recibido. Cada botón se puede tocar otra vez para reenviar. */
+function hojaAvisos(o, abono) {
+  return abrirHoja('✅ Equipo recibido', (cerrar) => {
+    const boton = (texto, clase, accion) => {
+      const b = el('button', { type: 'button', class: `btn ${clase} st-ancho`, onclick: async () => {
+        await accion();
+        b.textContent = `✓ ${texto} · tocar para reenviar`;
+      } }, texto);
+      return b;
+    };
+    return [
+      el('p', { class: 'st-nota', text: 'Toca cada botón: se abre WhatsApp con el mensaje ya escrito y solo tocas "Enviar".' }),
+      o.telefono ? boton('💬 Comprobante al cliente', 'btn-whatsapp', () => avisarCliente(o, abono)) : null,
+      boton(`🔧 Avisar a ${o.tecnico}`, 'btn-whatsapp', () => avisarTecnico(o)),
+      boton('🖨️ Imprimir comprobante', 'btn-secundario', () => imprimirComprobante(o)),
+      el('button', { type: 'button', class: 'btn btn-principal st-ancho', onclick: () => cerrar(true) }, 'Listo · ver la ficha'),
+    ];
+  });
+}
+
 // ── Caja del día y copia de seguridad ────────────────────────
 
 async function abrirCaja() {
@@ -811,18 +857,7 @@ async function abrirRecibir() {
       const o = await datos.crearOrden({ ...f, trabajos, descuento, precio: total, abono: Number(f.abono) || 0 });
       for (const b of fotos) await datos.subirFoto(o.id, b, 'Al recibir', 'recibido').catch((e) => console.error(e));
       toast('📥 Equipo recibido');
-      const imprimir = await confirmar({ titulo: '🖨️ ¿Imprimir comprobante?', mensaje: 'Para entregarle al cliente: equipo, trabajos, abono, saldo y condiciones.',
-        textoAceptar: '🖨️ Imprimir', peligro: false });
-      if (imprimir) {
-        try { const d = await datos.detalle(o.id); await imprimirTicket('Comprobante', ticketOrden(d.orden, d.pagos)); } catch (e) { console.error(e); }
-      }
-      if (o.telefono) {
-        const enviar = await confirmar({ titulo: '¿Avisar al cliente?', mensaje: 'Se abre WhatsApp Business con el comprobante (equipo, valor, abono y condiciones del taller).', textoAceptar: '💬 Enviar comprobante', peligro: false });
-        if (enviar) {
-          wa.abrirWhatsApp(o.telefono, wa.mensajeRecibido(o, Number(f.abono) || 0));
-          datos.agregarEvento(o.id, 'whatsapp', 'Se envió el comprobante de recibido por WhatsApp.').catch(() => {});
-        }
-      }
+      await hojaAvisos(o, Number(f.abono) || 0);
       await recargar();
       est.tab = 'activo';
       await abrirFicha(o.id);

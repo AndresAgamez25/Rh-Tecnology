@@ -51,3 +51,11 @@ test('dinero: separador de miles como en Colombia', async () => {
   assert.equal(conPuntos('0045000'), '45.000');
   assert.equal(conPuntos(''), '');
 });
+
+test('aviso al técnico: sin claves y sin número interno', async () => {
+  const { mensajeTecnico } = await import('../js/servicio/whatsapp.js');
+  const m = mensajeTecnico({ numero: 88, tecnico: 'Osman', cliente: 'Ana', equipo: 'Redmi 13C', claves: [{ tipo: 'pin', valor: '4321' }] });
+  assert.match(m, /Osman/);
+  assert.match(m, /tiene 1 clave/);
+  assert.ok(!m.includes('4321') && !m.includes('88'));
+});

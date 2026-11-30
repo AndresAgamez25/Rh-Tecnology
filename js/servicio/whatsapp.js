@@ -138,7 +138,7 @@ export function mensajeTecnico(o) {
 }
 
 /** Al entregar el equipo: agradecimiento. */
-export function mensajeEntregado(o) {
+export function mensajeEntregado(o, enlace = '') {
   const reparado = o.resultado !== 'no_reparado';
   return [
     `Hola ${primerNombre(o.cliente)} 👋, le escribe *${NEGOCIO.nombre}*.`,
@@ -148,6 +148,7 @@ export function mensajeEntregado(o) {
     reparado ? '¡Muchas gracias por confiar en nosotros! 🙌 Esperamos que disfrute su equipo.'
       : '¡Muchas gracias por confiar en nosotros! 🙌 Lamentamos no haber podido repararlo esta vez.',
     'Si necesita algo más (accesorios, repuestos o una revisión), aquí estamos para servirle.',
+    ...(enlace ? ['', '🔗 *Resumen y fotos de su equipo:*', enlace] : []),
     '',
     pie(),
   ].join('\n');

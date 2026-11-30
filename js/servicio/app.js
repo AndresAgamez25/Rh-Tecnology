@@ -277,8 +277,8 @@ function vistaFicha({ orden: o, eventos, pagos, fotos }) {
       seccion('👤 Cliente y equipo', datosCliente,
         el('div', { class: 'st-botones' },
           wa.puedeWhatsApp(o) ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => wa.abrirWhatsApp(o.telefono, `Hola ${o.cliente.split(' ')[0]} 👋, le escribe *RH Tecnology*.`) }, '💬 WhatsApp') : null,
-          wa.puedeWhatsApp(o) ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => avisarCliente(o) }, '🔁 Reenviar recibido') : null,
-          !entregado ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => avisarTecnico(o) }, `📣 Avisar a ${wa.AVISO_TALLER.nombre}`) : null,
+          botonReenviar(o),
+          o.estado === 'activo' ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => avisarTecnico(o) }, `📣 Avisar a ${wa.AVISO_TALLER.nombre}`) : null,
           el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => (entregado
             ? imprimirTicket('Recibo de entrega', ticketEntrega(o, pagos))
             : imprimirTicket('Comprobante', ticketOrden(o, pagos))) }, '🖨️ Imprimir'),
@@ -681,7 +681,7 @@ async function cobrarYEntregar(o) {
       const enviar = await confirmar({ titulo: '🙌 ¿Enviar agradecimiento?', mensaje: 'Se abre WhatsApp Business con un mensaje de "equipo entregado, muchas gracias".',
         textoAceptar: '💬 Enviar', peligro: false });
       if (enviar) {
-        wa.abrirWhatsApp(o.telefono, wa.mensajeEntregado({ ...o, ...n }));
+        wa.abrirWhatsApp(o.telefono, wa.mensajeEntregado({ ...o, ...n }, enlaceVigente({ ...o, ...n })));
         datos.agregarEvento(o.id, 'whatsapp', 'Se envió el agradecimiento de entrega por WhatsApp.').catch(() => {});
       }
     }
@@ -695,6 +695,33 @@ function avisarCliente(o, abono = o.pagado || 0) {
   if (!wa.puedeWhatsApp(o)) { toast(o.sin_whatsapp ? 'Este cliente no tiene WhatsApp.' : 'Esta orden no tiene teléfono del cliente.'); return; }
   wa.abrirWhatsApp(o.telefono, wa.mensajeRecibido(o, abono));
   datos.agregarEvento(o.id, 'whatsapp', 'Se envió el comprobante de recibido por WhatsApp.').catch(() => {});
+}
+
+/** El enlace al resumen funciona hasta 30 días después de "listo" (después la página dice que ya no está). */
+function enlaceVigente(o) {
+  if (!o.codigo || !o.listo_en || dias(o.listo_en) >= 30) return '';
+  return wa.enlaceCliente(o.codigo);
+}
+
+/**
+ * "Reenviar" según el estado (por si alguien tocó Cancelar u Omitir y el cliente no recibió el mensaje):
+ *  - En el taller → el comprobante de recibido.
+ *  - Por entregar → el aviso de listo, con el enlace al resumen y las fotos.
+ *  - Entregado → el mensaje de entregado (gracias), con el enlace.
+ */
+function botonReenviar(o) {
+  if (!wa.puedeWhatsApp(o)) return null;
+  const [texto, enviar, nota] = {
+    activo: ['🔁 Reenviar recibido', () => wa.mensajeRecibido(o, o.pagado || 0), 'Se reenvió el comprobante de recibido por WhatsApp.'],
+    por_entregar: ['🔁 Reenviar aviso de listo', () => (o.resultado === 'no_reparado'
+      ? wa.mensajeDevuelto(o, o.resumen)
+      : wa.mensajeListo(o, String(o.resumen || '').split(' · ').filter(Boolean), enlaceVigente(o))), 'Se reenvió el aviso de listo por WhatsApp.'],
+    entregado: ['🔁 Reenviar mensaje de entregado', () => wa.mensajeEntregado(o, enlaceVigente(o)), 'Se reenvió el mensaje de entregado por WhatsApp.'],
+  }[o.estado];
+  return el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => {
+    wa.abrirWhatsApp(o.telefono, enviar());
+    datos.agregarEvento(o.id, 'whatsapp', nota).catch(() => {});
+  } }, texto);
 }
 
 /** Abre WhatsApp con el aviso para Osman (siempre, sin importar a quién se asigne el equipo). */

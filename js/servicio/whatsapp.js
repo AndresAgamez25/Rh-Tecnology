@@ -17,6 +17,9 @@ export const NEGOCIO = {
 // Número solo con dígitos (con o sin el 57). Si queda vacío, WhatsApp se abre para elegir el contacto a mano.
 export const AVISO_TALLER = { nombre: 'Osman', telefono: '3107356970' };
 
+/** ¿Se le puede mandar WhatsApp a este cliente/garantía? Necesita teléfono y que no esté marcado "sin WhatsApp". */
+export const puedeWhatsApp = (x) => Boolean(String(x?.telefono ?? '').trim()) && !x?.sin_whatsapp;
+
 export const pesos = (n) => `$${Number(n || 0).toLocaleString('es-CO')}`;
 export const primerNombre = (nombre) => String(nombre || '').trim().split(/\s+/)[0] || '';
 export const pie = () => `📍 ${NEGOCIO.nombre} · ${NEGOCIO.lugar}\n${NEGOCIO.horario.split(' · ').map((h) => `🕗 ${h}`).join('\n')}`;
@@ -106,7 +109,7 @@ export function mensajeListo(o, pasosTodos, enlace) {
     ...(o.trabajos?.length ? [] : [`*Total:* ${pesos(o.precio)}`]),
     o.pagado ? `*Abonó:* ${pesos(o.pagado)}` : '',
     falta ? `*Por pagar:* ${pesos(falta)}` : '*Ya está pagado* ✅',
-    ...(enlace ? ['', '📷 *Fotos de lo que encontramos y lo que se hizo:*', enlace] : []),
+    ...(enlace ? ['', '🔗 *Mire aquí el resumen de su equipo:* cómo llegó, lo que se le hizo y las fotos.', enlace] : []),
     '',
     pie(),
   ].filter((l) => l !== null).filter((l, i, t) => l !== '' || (i > 0 && t[i - 1] !== '')).join('\n');

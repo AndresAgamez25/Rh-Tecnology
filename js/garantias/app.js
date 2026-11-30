@@ -11,8 +11,8 @@
 import { el, toast, confirmar } from '../ui.js';
 import * as datos from './datos.js';
 import { abrirHoja } from '../servicio/hoja.js';
-import { seccion, campoTexto, botonesHoja, selectorUnico, selectorVarios } from '../servicio/formulario.js';
-import { abrirWhatsApp, pesos } from '../servicio/whatsapp.js';
+import { seccion, campoTexto, botonesHoja, selectorUnico, selectorVarios, botonesFoto, fotoABlob } from '../servicio/formulario.js';
+import { abrirWhatsApp, pesos, puedeWhatsApp } from '../servicio/whatsapp.js';
 import { prepararFoto } from '../media.js';
 import { DIAS_GARANTIA, sumarHabiles, habilesEntre, aISO, deISO } from './habiles.js';
 import { TIPOS, nombreEquipo, mensajeRecibida, mensajeRespuesta, mensajeEntregada } from './mensajes.js';
@@ -277,9 +277,9 @@ function vistaFicha({ garantia: g, eventos, fotos }) {
         el('p', { class: 'gr-fecha-max' }, el('small', { text: '📅 Fecha máxima de respuesta' }), el('b', { text: fechaMaxima.format(deISO(g.limite)) })),
         barraPlazo(g)) : null,
       seccion('👤 Cliente',
-        datosLista([['Nombre', g.cliente], ['Cédula', g.cedula], ['Teléfono', g.telefono]]),
+        datosLista([['Nombre', g.cliente], ['Cédula', g.cedula], ['Teléfono', g.telefono], ['WhatsApp', g.sin_whatsapp ? '📵 No tiene' : null]]),
         el('div', { class: 'st-botones' },
-          g.telefono ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => abrirWhatsApp(g.telefono, `Hola ${g.cliente.split(' ')[0]} 👋, le escribe *RH Tecnology*.`) }, '💬 WhatsApp') : null,
+          puedeWhatsApp(g) ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => abrirWhatsApp(g.telefono, `Hola ${g.cliente.split(' ')[0]} 👋, le escribe *RH Tecnology*.`) }, '💬 WhatsApp') : null,
           el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => imprimirGarantia(g) }, '🖨️ Imprimir comprobante'))),
       seccion(`${ICONO[g.tipo]} Equipo`,
         datosLista([
@@ -324,19 +324,12 @@ function seccionFotos(g, fotos, entregada) {
     !entregada ? el('div', { class: 'st-botones' }, botonFoto((archivo) => agregarFoto(g, archivo))) : null);
 }
 
-function botonFoto(alElegir, texto = '📷 Agregar foto') {
-  return el('label', { class: 'btn btn-secundario' }, texto, el('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true,
-    onchange: async (e) => {
-      const archivo = e.target.files?.[0];
-      e.target.value = '';
-      if (archivo) await alElegir(archivo);
-    } }));
+/** Cámara o galería; alElegir se llama una vez por cada foto elegida. */
+function botonFoto(alElegir, texto) {
+  return botonesFoto(async (archivos) => { for (const a of archivos) await alElegir(a); }, texto ? { camara: texto } : {});
 }
 
-async function aBlob(archivo) {
-  const foto = await prepararFoto(archivo, 1100);
-  return (await fetch(`data:${foto.mime};base64,${foto.base64}`)).blob();
-}
+const aBlob = (archivo) => fotoABlob(archivo);
 
 function acciones(g) {
   if (g.estado === 'recibida') {
@@ -351,7 +344,7 @@ function acciones(g) {
   if (g.estado === 'respuesta') {
     return [
       el('button', { type: 'button', class: 'grande btn-exito st-grande', onclick: () => entregarCliente(g) }, '🤝 Entregar al cliente'),
-      g.telefono ? el('button', { type: 'button', class: 'btn btn-secundario st-ancho', onclick: () => avisar(g, mensajeRespuesta(g), 'Se avisó al cliente la respuesta por WhatsApp.') }, '💬 Avisar al cliente por WhatsApp') : null,
+      puedeWhatsApp(g) ? el('button', { type: 'button', class: 'btn btn-secundario st-ancho', onclick: () => avisar(g, mensajeRespuesta(g), 'Se avisó al cliente la respuesta por WhatsApp.') }, '💬 Avisar al cliente por WhatsApp') : null,
     ];
   }
   return [el('p', { class: 'st-candado', text: '🔒 Entregada: queda guardada para siempre y no se puede borrar ni cambiar (solo agregar notas).' })];
@@ -423,12 +416,12 @@ async function registrarRespuesta(g) {
   const r = await abrirHoja('📬 Respuesta de la garantía', (cerrar) => {
     let resultado = '';
     const detalle = campoTexto('Detalle (opcional)', { multilinea: true, placeholder: 'Ej: Le cambiaron el puerto de carga / llega equipo nuevo' });
-    const avisarCaja = el('input', { type: 'checkbox', checked: Boolean(g.telefono) });
+    const avisarCaja = el('input', { type: 'checkbox', checked: puedeWhatsApp(g) });
     return [
       el('span', { class: 'st-etiqueta', text: '¿Qué respondieron?' }),
       selectorUnico(Object.entries(RESULTADOS), resultado, (v) => { resultado = v; }),
       detalle.nodo,
-      g.telefono ? el('label', { class: 'st-check' }, avisarCaja, 'Avisar al cliente por WhatsApp') : null,
+      puedeWhatsApp(g) ? el('label', { class: 'st-check' }, avisarCaja, 'Avisar al cliente por WhatsApp') : null,
       botonesHoja(cerrar, 'Guardar respuesta', () => {
         if (!resultado) { toast('Elige qué respondieron'); return; }
         cerrar({ resultado, detalle: detalle.entrada.value.trim(), avisar: avisarCaja.checked });
@@ -437,18 +430,18 @@ async function registrarRespuesta(g) {
   });
   if (!r) return;
   const n = await trabajar(datos.responder(g.id, r.resultado, r.detalle), '📬 Respuesta guardada: pasa a "Con respuesta"');
-  if (n && r.avisar && g.telefono) avisar(g, mensajeRespuesta({ ...g, ...n }), 'Se avisó al cliente la respuesta por WhatsApp.');
+  if (n && r.avisar && puedeWhatsApp(g)) avisar(g, mensajeRespuesta({ ...g, ...n }), 'Se avisó al cliente la respuesta por WhatsApp.');
 }
 
 async function entregarCliente(g) {
   const r = await abrirHoja('🤝 Entregar al cliente', (cerrar) => {
     const nota = campoTexto('Nota (opcional)', { placeholder: 'Ej: Se entregó equipo nuevo, serial 3567…' });
-    const gracias = el('input', { type: 'checkbox', checked: Boolean(g.telefono) });
+    const gracias = el('input', { type: 'checkbox', checked: puedeWhatsApp(g) });
     return [
       el('p', { class: 'st-nota', text: `${RESULTADOS[g.resultado]}${g.respuesta ? ` · ${g.respuesta}` : ''}` }),
       el('p', { class: 'st-nota st-aviso', text: '🪪 Pide la cédula del cliente antes de entregar.' }),
       nota.nodo,
-      g.telefono ? el('label', { class: 'st-check' }, gracias, 'Enviar agradecimiento por WhatsApp') : null,
+      puedeWhatsApp(g) ? el('label', { class: 'st-check' }, gracias, 'Enviar agradecimiento por WhatsApp') : null,
       botonesHoja(cerrar, '✓ Entregar', () => cerrar({ nota: nota.entrada.value.trim(), gracias: gracias.checked }), 'btn-exito'),
     ];
   });
@@ -457,12 +450,14 @@ async function entregarCliente(g) {
   if (!n) return;
   est.tab = 'entregadas';
   volverALista();
-  if (r.gracias && g.telefono) avisar(g, mensajeEntregada(g), 'Se envió el agradecimiento por WhatsApp.');
+  if (r.gracias && puedeWhatsApp(g)) avisar(g, mensajeEntregada(g), 'Se envió el agradecimiento por WhatsApp.');
 }
 
 async function editarDatos(g) {
   const r = await abrirHoja('✏️ Editar datos', (cerrar) => {
     let tipo = g.tipo;
+    let sinWhatsApp = Boolean(g.sin_whatsapp);
+    const cajaSinWa = el('input', { type: 'checkbox', checked: sinWhatsApp, onchange: (e) => { sinWhatsApp = e.target.checked; } });
     const c = {
       cliente: campoTexto('Cliente', { value: g.cliente }), cedula: campoTexto('Cédula', { value: g.cedula, inputmode: 'numeric' }),
       telefono: campoTexto('Teléfono', { value: g.telefono, inputmode: 'tel' }), tipo_otro: campoTexto('¿Qué es? (si es "Otro")', { value: g.tipo_otro }),
@@ -473,10 +468,11 @@ async function editarDatos(g) {
       falla: campoTexto('¿Qué le pasa?', { multilinea: true, value: g.falla }), motivo: campoTexto('¿Por qué se manda a garantía?', { multilinea: true, value: g.motivo }),
     };
     return [selectorUnico(Object.entries(TIPOS), tipo, (v) => { tipo = v; }), ...Object.values(c).map((x) => x.nodo),
+      el('label', { class: 'st-check' }, cajaSinWa, '📵 Este cliente no tiene WhatsApp'),
       botonesHoja(cerrar, 'Guardar', () => {
         const d = Object.fromEntries(Object.entries(c).map(([k, x]) => [k, x.entrada.value.trim()]));
         d.valor_compra = Number(d.valor_compra) || 0;
-        cerrar({ ...d, tipo });
+        cerrar({ ...d, tipo, sin_whatsapp: sinWhatsApp });
       })];
   });
   if (r) await trabajar(datos.actualizar(g.id, r), '✏️ Datos actualizados');
@@ -488,7 +484,7 @@ function abrirRecibir() {
   est.vista = 'recibir';
   const limite = sumarHabiles(new Date());
   const f = {
-    tipo: 'celular', tipo_otro: '', cliente: '', cedula: '', telefono: '', equipo: '', serial: '', fecha_compra: '', valor_compra: '',
+    tipo: 'celular', tipo_otro: '', cliente: '', cedula: '', telefono: '', sin_whatsapp: false, equipo: '', serial: '', fecha_compra: '', valor_compra: '',
     factura: '', falla: '', motivo: '', llego_con: [], llego_con_otro: '', estado_recibido: [], estado_recibido_otro: '',
   };
   const fotos = [];
@@ -532,7 +528,7 @@ function abrirRecibir() {
       if (await confirmar({ titulo: '🖨️ ¿Imprimir comprobante?', mensaje: 'Con los datos del equipo y la fecha máxima de respuesta.', textoAceptar: '🖨️ Imprimir', peligro: false })) {
         await imprimirGarantia(g);
       }
-      if (g.telefono) {
+      if (puedeWhatsApp(g)) {
         const enviar = await confirmar({ titulo: '¿Avisar al cliente?', mensaje: 'Se abre WhatsApp Business con el comprobante: equipo, falla y el tiempo de respuesta (30 días hábiles).',
           textoAceptar: '💬 Enviar comprobante', peligro: false });
         if (enviar) avisar(g, mensajeRecibida(g), 'Se envió el comprobante de garantía por WhatsApp.');
@@ -555,6 +551,7 @@ function abrirRecibir() {
       el('h3', { class: 'gr-subtitulo', text: '👤 Cliente' }),
       campo('cliente', 'Nombre completo *', { autocomplete: 'off' }),
       el('div', { class: 'dos' }, campo('cedula', 'Cédula', { inputmode: 'numeric' }), campo('telefono', 'Teléfono (WhatsApp)', { inputmode: 'tel' })),
+      el('label', { class: 'st-check' }, el('input', { type: 'checkbox', onchange: (e) => { f.sin_whatsapp = e.target.checked; } }), '📵 Este cliente no tiene WhatsApp'),
       el('h3', { class: 'gr-subtitulo', text: '📦 Equipo y compra' }),
       el('div', { class: 'dos' }, campo('equipo', 'Marca y modelo', { placeholder: 'Ej: JBL Flip 6' }), campo('serial', 'IMEI / serial', { placeholder: 'Opcional' })),
       el('div', { class: 'dos' }, campo('fecha_compra', 'Fecha de compra', { type: 'date', max: aISO(new Date()) }),

@@ -562,6 +562,8 @@ alter table public.ordenes add column if not exists trabajos jsonb not null defa
   check (jsonb_typeof(trabajos) = 'array');
 alter table public.ordenes add column if not exists descuento integer not null default 0
   check (descuento between 0 and 50000000);
+-- El cliente no tiene WhatsApp: no se le manda nada por ahí (se imprime o se le explica en persona)
+alter table public.ordenes add column if not exists sin_whatsapp boolean not null default false;
 
 create table if not exists public.orden_eventos (
   id         bigint generated always as identity primary key,
@@ -736,12 +738,12 @@ begin
     total := greatest(coalesce((d ->> 'precio')::integer, 0), 0);
   end if;
   insert into public.ordenes (cliente, telefono, equipo, imei, problema, claves, llego_con, llego_con_otro,
-                              estado_recibido, estado_recibido_otro, tecnico, precio, trabajos, descuento, creado_por)
+                              estado_recibido, estado_recibido_otro, tecnico, precio, trabajos, descuento, sin_whatsapp, creado_por)
   values (trim(d ->> 'cliente'), left(coalesce(d ->> 'telefono', ''), 20), left(coalesce(d ->> 'equipo', ''), 80),
           left(coalesce(d ->> 'imei', ''), 30), left(coalesce(d ->> 'problema', ''), 500),
           coalesce(d -> 'claves', '[]'), public.lista_texto(d -> 'llego_con'), left(coalesce(d ->> 'llego_con_otro', ''), 200),
           public.lista_texto(d -> 'estado_recibido'), left(coalesce(d ->> 'estado_recibido_otro', ''), 200),
-          coalesce(nullif(d ->> 'tecnico', ''), 'Osman'), total, trab, descu, yo)
+          coalesce(nullif(d ->> 'tecnico', ''), 'Osman'), total, trab, descu, coalesce((d ->> 'sin_whatsapp')::boolean, false), yo)
   returning * into o;
 
   perform public.evento(o.id, yo, 'recibido',
@@ -780,7 +782,8 @@ begin
     llego_con_otro = left(coalesce(d ->> 'llego_con_otro', llego_con_otro), 200),
     estado_recibido = case when d ? 'estado_recibido' then public.lista_texto(d -> 'estado_recibido') else estado_recibido end,
     estado_recibido_otro = left(coalesce(d ->> 'estado_recibido_otro', estado_recibido_otro), 200),
-    tecnico = coalesce(nullif(d ->> 'tecnico', ''), tecnico)
+    tecnico = coalesce(nullif(d ->> 'tecnico', ''), tecnico),
+    sin_whatsapp = case when d ? 'sin_whatsapp' then coalesce((d ->> 'sin_whatsapp')::boolean, false) else sin_whatsapp end
   where id = p_id returning * into n;
 
   if n.tecnico is distinct from o.tecnico then
@@ -793,6 +796,7 @@ begin
   if n.telefono is distinct from o.telefono then cambios := array_append(cambios, 'teléfono'::text); end if;
   if n.equipo is distinct from o.equipo then cambios := array_append(cambios, 'equipo'::text); end if;
   if n.imei is distinct from o.imei then cambios := array_append(cambios, 'IMEI'::text); end if;
+  if n.sin_whatsapp is distinct from o.sin_whatsapp then cambios := array_append(cambios, 'sin WhatsApp'::text); end if;
   if n.problema is distinct from o.problema then cambios := array_append(cambios, 'problema'::text); end if;
   if n.llego_con is distinct from o.llego_con or n.llego_con_otro is distinct from o.llego_con_otro then cambios := array_append(cambios, 'llegó con'::text); end if;
   if n.estado_recibido is distinct from o.estado_recibido or n.estado_recibido_otro is distinct from o.estado_recibido_otro then cambios := array_append(cambios, 'estado al recibir'::text); end if;
@@ -1035,6 +1039,10 @@ returns jsonb language sql stable security definer set search_path = ''
 as $$
   select jsonb_build_object(
     'equipo', o.equipo,
+    'problema', o.problema,
+    'llego_con', o.llego_con, 'llego_con_otro', o.llego_con_otro,
+    'estado_recibido', o.estado_recibido, 'estado_recibido_otro', o.estado_recibido_otro,
+    'recibido_en', o.creado_en,
     'nombre', split_part(o.cliente, ' ', 1),
     'estado', o.estado,
     'resultado', o.resultado,
@@ -1244,6 +1252,7 @@ create table if not exists public.garantias (
   entregado_en         timestamptz,
   entregado_por        text
 );
+alter table public.garantias add column if not exists sin_whatsapp boolean not null default false;
 create index if not exists garantias_estado_idx on public.garantias (estado, creado_en desc);
 
 create table if not exists public.garantia_eventos (
@@ -1342,7 +1351,7 @@ begin
   if lim < current_date or lim > current_date + 120 then lim := current_date + 42; end if;
   insert into public.garantias (cliente, cedula, telefono, tipo, tipo_otro, equipo, serial, fecha_compra, valor_compra,
                                 factura, falla, motivo, llego_con, llego_con_otro, estado_recibido, estado_recibido_otro,
-                                limite, creado_por)
+                                limite, sin_whatsapp, creado_por)
   values (trim(d ->> 'cliente'), left(coalesce(d ->> 'cedula', ''), 20), left(coalesce(d ->> 'telefono', ''), 20),
           coalesce(nullif(d ->> 'tipo', ''), 'celular'), left(coalesce(d ->> 'tipo_otro', ''), 60),
           left(coalesce(d ->> 'equipo', ''), 80), left(coalesce(d ->> 'serial', ''), 40),
@@ -1350,7 +1359,7 @@ begin
           left(coalesce(d ->> 'factura', ''), 60), left(coalesce(d ->> 'falla', ''), 500), left(coalesce(d ->> 'motivo', ''), 500),
           public.lista_texto(d -> 'llego_con'), left(coalesce(d ->> 'llego_con_otro', ''), 200),
           public.lista_texto(d -> 'estado_recibido'), left(coalesce(d ->> 'estado_recibido_otro', ''), 200),
-          lim, yo)
+          lim, coalesce((d ->> 'sin_whatsapp')::boolean, false), yo)
   returning * into g;
   perform public.evento_garantia(g.id, yo, 'recibida',
     'Se recibió en garantía: ' || coalesce(nullif(g.falla, ''), 'sin descripción') || '. Respuesta a más tardar el '
@@ -1378,7 +1387,8 @@ begin
     valor_compra = case when d ? 'valor_compra' then greatest(coalesce((d ->> 'valor_compra')::integer, 0), 0) else valor_compra end,
     factura = left(coalesce(d ->> 'factura', factura), 60),
     falla = left(coalesce(d ->> 'falla', falla), 500),
-    motivo = left(coalesce(d ->> 'motivo', motivo), 500)
+    motivo = left(coalesce(d ->> 'motivo', motivo), 500),
+    sin_whatsapp = case when d ? 'sin_whatsapp' then coalesce((d ->> 'sin_whatsapp')::boolean, false) else sin_whatsapp end
   where id = p_id returning * into n;
   if n is distinct from g then
     perform public.evento_garantia(p_id, yo, 'edicion', 'Se editaron los datos.');

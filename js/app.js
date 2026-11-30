@@ -12,6 +12,7 @@ import * as media from './media.js';
 import * as ui from './ui.js';
 import * as servicio from './servicio/app.js';
 import * as garantias from './garantias/app.js';
+import { VERSION } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -169,6 +170,8 @@ function dibujarInicio() {
       tarjeta('🛡️', 'Garantías', `Clientes: ${g.tramite} en trámite · ${g.respuesta} con respuesta${g.vencidas ? ` · ⚠️ ${g.vencidas} pasaron el plazo` : ''}`
         + ` · Productos por devolver: ${g.porDevolver}`,
         'inicio-garantias', () => irA('garantias'))),
+    el('p', { class: 'inicio-version', text: VERSION.numero === 'dev' ? 'Versión de desarrollo'
+      : `Versión ${VERSION.numero} · ${VERSION.codigo}${VERSION.etiqueta ? ` · ${VERSION.etiqueta}` : ''} · ${VERSION.fecha}` }),
   );
 }
 

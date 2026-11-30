@@ -8,7 +8,14 @@ name: Publicar en GitHub Pages
 on:
   push:
     branches: [main]
+  # Para VOLVER A UNA VERSIÓN ANTERIOR: Actions → "Publicar en GitHub Pages" → Run workflow
+  # y escribe la etiqueta (ej. v3.0-garantias) o el código de la versión. Vacío = la más reciente.
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión a publicar: etiqueta (ej. v3.0-garantias) o código. Vacío = la más reciente'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -25,6 +32,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version || github.sha }}
+          fetch-depth: 0   # historial completo: para numerar la versión
 
       - uses: actions/setup-node@v4
         with:
@@ -41,6 +51,13 @@ jobs:
           mkdir _site
           cp -r index.html orden.html manifest.json sw.js css js icons _site/
           rm -f _site/js/config.js
+          # Número de versión (cuenta de cambios), código, etiqueta (si tiene) y fecha en hora de Colombia
+          NUM=$(git rev-list --count HEAD)
+          COD=$(git rev-parse --short=7 HEAD)
+          ETQ=$(git describe --tags --exact-match 2>/dev/null || true)
+          FECHA=$(TZ=America/Bogota date +'%Y-%m-%d %H:%M')
+          printf 'export const VERSION = { numero: "%s", codigo: "%s", etiqueta: "%s", fecha: "%s" };\n' "$NUM" "$COD" "$ETQ" "$FECHA" > _site/js/version.js
+          cat _site/js/version.js
           # config.js se crea aquí con los secrets (nunca está en el repositorio)
           if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_PUBLISHABLE_KEY" ]; then
             node -e '
@@ -52,7 +69,7 @@ jobs:
             echo "::warning::Faltan los secrets de Supabase: se publica en modo demo"
           fi
           # Versión nueva del service worker en cada publicación
-          sed -i "s/const VERSION = 'rh-v1'/const VERSION = 'rh-${GITHUB_SHA::8}'/" _site/sw.js
+          sed -i "s/const VERSION = 'rh-v1'/const VERSION = 'rh-${COD}'/" _site/sw.js
           grep "const VERSION" _site/sw.js
 
       - uses: actions/configure-pages@v5

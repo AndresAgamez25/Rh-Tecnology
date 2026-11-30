@@ -65,3 +65,18 @@ test('el aviso del taller siempre va a Osman', async () => {
   assert.equal(AVISO_TALLER.nombre, 'Osman');
   assert.equal(telefonoInternacional(AVISO_TALLER.telefono), '573107356970');
 });
+
+test('sin WhatsApp: no se envía nada aunque tenga teléfono', async () => {
+  const { puedeWhatsApp } = await import('../js/servicio/whatsapp.js');
+  assert.equal(puedeWhatsApp({ telefono: '3001112233' }), true);
+  assert.equal(puedeWhatsApp({ telefono: '3001112233', sin_whatsapp: true }), false);
+  assert.equal(puedeWhatsApp({ telefono: '  ' }), false);
+  assert.equal(puedeWhatsApp({}), false);
+});
+
+test('el mensaje de "listo" lleva el enlace al resumen y a las fotos', async () => {
+  const { mensajeListo } = await import('../js/servicio/whatsapp.js');
+  const m = mensajeListo({ cliente: 'Ana', equipo: 'Redmi', precio: 50000, pagado: 0 }, ['Pantalla'], 'https://x.test/orden.html?c=abc');
+  assert.match(m, /resumen de su equipo/);
+  assert.match(m, /orden\.html\?c=abc/);
+});

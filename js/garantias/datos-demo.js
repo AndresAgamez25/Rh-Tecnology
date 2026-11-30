@@ -102,7 +102,7 @@ export async function crear(d) {
   db.numero += 1;
   const g = {
     id: nuevoId(), numero: db.numero, estado: 'recibida', resultado: null, cliente: d.cliente.trim(), cedula: d.cedula ?? '',
-    telefono: d.telefono ?? '', tipo: d.tipo || 'celular', tipo_otro: d.tipo_otro ?? '', equipo: d.equipo ?? '', serial: d.serial ?? '',
+    telefono: d.telefono ?? '', sin_whatsapp: Boolean(d.sin_whatsapp), tipo: d.tipo || 'celular', tipo_otro: d.tipo_otro ?? '', equipo: d.equipo ?? '', serial: d.serial ?? '',
     fecha_compra: d.fecha_compra || null, valor_compra: Number(d.valor_compra) || 0, factura: d.factura ?? '', falla: d.falla ?? '',
     motivo: d.motivo ?? '', llego_con: d.llego_con ?? [], llego_con_otro: d.llego_con_otro ?? '', estado_recibido: d.estado_recibido ?? [],
     estado_recibido_otro: d.estado_recibido_otro ?? '', limite: d.limite || aISO(sumarHabiles(new Date())), enviado_a: '', guia: '',
@@ -116,7 +116,7 @@ export async function crear(d) {
 
 export async function actualizar(id, d) {
   const g = paraCambiar(id);
-  const campos = ['cliente', 'cedula', 'telefono', 'tipo', 'tipo_otro', 'equipo', 'serial', 'fecha_compra', 'valor_compra', 'factura', 'falla', 'motivo'];
+  const campos = ['cliente', 'cedula', 'telefono', 'sin_whatsapp', 'tipo', 'tipo_otro', 'equipo', 'serial', 'fecha_compra', 'valor_compra', 'factura', 'falla', 'motivo'];
   Object.assign(g, Object.fromEntries(Object.entries(d).filter(([k]) => campos.includes(k))));
   evento(id, 'edicion', 'Se editaron los datos.');
   guardar();

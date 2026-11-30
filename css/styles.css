@@ -1342,3 +1342,9 @@ select.st-input:disabled { opacity: 0.5; }
 .ticket-previa .c { text-align: center; }
 .ticket-previa .n { font-weight: 700; }
 .ticket-previa .g { font-size: 20px; line-height: 1.2; }
+
+/* Fotos: cámara | galería */
+.st-botones-foto { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.st-botones-foto .btn { flex: 1 1 140px; padding: 9px 14px; font-size: 14px; text-align: center; cursor: pointer; }
+
+.inicio-version { margin: 22px 0 0; color: var(--texto-suave); font-size: 12px; text-align: center; opacity: 0.8; overflow-wrap: anywhere; }

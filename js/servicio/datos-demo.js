@@ -102,7 +102,7 @@ export async function crearOrden(d) {
   db.numero += 1;
   const o = {
     id: nuevoId(), numero: db.numero, codigo: nuevoId().replaceAll('-', ''), estado: 'activo', resultado: null,
-    cliente: d.cliente.trim(), telefono: d.telefono ?? '', equipo: d.equipo ?? '', imei: d.imei ?? '', problema: d.problema ?? '',
+    cliente: d.cliente.trim(), telefono: d.telefono ?? '', sin_whatsapp: Boolean(d.sin_whatsapp), equipo: d.equipo ?? '', imei: d.imei ?? '', problema: d.problema ?? '',
     claves: d.claves ?? [], llego_con: d.llego_con ?? [], llego_con_otro: d.llego_con_otro ?? '',
     estado_recibido: d.estado_recibido ?? [], estado_recibido_otro: d.estado_recibido_otro ?? '',
     tecnico: d.tecnico || 'Osman', precio: Number(d.precio) || 0, trabajos: [], descuento: 0, resumen: '', creado_en: ahora(), creado_por: YO,
@@ -130,6 +130,7 @@ export async function actualizarOrden(id, d) {
   if (d.tecnico && d.tecnico !== o.tecnico) evento(id, 'edicion', `Técnico: ${o.tecnico} → ${d.tecnico}.`);
   if (d.claves && JSON.stringify(d.claves) !== JSON.stringify(o.claves)) evento(id, 'clave', d.nota_clave || 'Se actualizaron las claves.');
   const campos = ['cliente', 'telefono', 'equipo', 'imei', 'problema', 'llego_con', 'llego_con_otro', 'estado_recibido', 'estado_recibido_otro'];
+  if ('sin_whatsapp' in d && Boolean(d.sin_whatsapp) !== Boolean(o.sin_whatsapp)) { o.sin_whatsapp = Boolean(d.sin_whatsapp); evento(id, 'edicion', 'Se editó: sin WhatsApp.'); }
   const cambiados = campos.filter((c) => c in d && JSON.stringify(d[c]) !== JSON.stringify(o[c]));
   const nombres = { cliente: 'cliente', telefono: 'teléfono', equipo: 'equipo', imei: 'IMEI', problema: 'problema',
     llego_con: 'llegó con', llego_con_otro: 'llegó con', estado_recibido: 'estado al recibir', estado_recibido_otro: 'estado al recibir' };

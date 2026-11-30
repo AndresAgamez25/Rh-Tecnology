@@ -4,6 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 import { el } from '../ui.js';
 import { hacerDinero } from '../dinero.js';
+import { prepararFoto } from '../media.js';
 
 export function seccion(titulo, ...hijos) {
   return el('section', { class: 'tarjeta st-seccion' }, el('h4', { class: 'st-seccion-titulo', text: titulo }), ...hijos);
@@ -42,4 +43,28 @@ export function selectorVarios(opciones, actuales, alCambiar) {
   }, v)));
   pintar();
   return caja;
+}
+
+// ── Fotos: cámara o galería ──────────────────────────────────
+
+/** Foto del celular → imagen reducida (JPEG) lista para subir. */
+export async function fotoABlob(archivo, maxLado = 1100) {
+  const foto = await prepararFoto(archivo, maxLado);
+  return (await fetch(`data:${foto.mime};base64,${foto.base64}`)).blob();
+}
+
+/**
+ * Dos botones: "📷 Tomar foto" (abre la cámara) y "🖼️ Galería" (elige una o varias fotos guardadas).
+ * alElegir recibe la LISTA de archivos elegidos.
+ */
+export function botonesFoto(alElegir, { camara = '📷 Tomar foto', galeria = '🖼️ Galería' } = {}) {
+  const entrada = (props) => el('input', { type: 'file', accept: 'image/*', hidden: true, ...props,
+    onchange: async (e) => {
+      const archivos = [...(e.target.files ?? [])];
+      e.target.value = '';
+      if (archivos.length) await alElegir(archivos);
+    } });
+  return el('div', { class: 'st-botones-foto' },
+    el('label', { class: 'btn btn-secundario' }, camara, entrada({ capture: 'environment' })),
+    el('label', { class: 'btn btn-secundario' }, galeria, entrada({ multiple: true })));
 }

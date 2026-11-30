@@ -10,7 +10,7 @@ import * as datos from './datos.js';
 import { abrirHoja } from './hoja.js';
 import { imprimirTicket } from '../impresion.js';
 import { ticketOrden, ticketEntrega, ticketCaja } from '../tickets.js';
-import { seccion, campoTexto, botonesHoja, selectorUnico, selectorVarios } from './formulario.js';
+import { seccion, campoTexto, botonesHoja, selectorUnico, selectorVarios, botonesFoto, fotoABlob } from './formulario.js';
 import { dibujoPatron, crearEditorPatron } from '../patron.js';
 import * as wa from './whatsapp.js';
 import { prepararFoto, puedeGrabar, empezarGrabacion } from '../media.js';
@@ -264,7 +264,7 @@ function vistaFicha({ orden: o, eventos, pagos, fotos }) {
     entregado: o.resultado === 'no_reparado' ? '🔒 Entregado sin reparar' : '🔒 Entregado' }[o.estado];
 
   const datosCliente = el('dl', { class: 'st-datos' },
-    ...[['Cliente', o.cliente], ['Teléfono', o.telefono], ['Equipo', o.equipo], ['IMEI', o.imei], ['Problema', o.problema],
+    ...[['Cliente', o.cliente], ['Teléfono', o.telefono], ['WhatsApp', o.sin_whatsapp ? '📵 No tiene' : null], ['Equipo', o.equipo], ['IMEI', o.imei], ['Problema', o.problema],
       ['Llegó con', [...o.llego_con, o.llego_con_otro && `Otro: ${o.llego_con_otro}`].filter(Boolean).join(', ')],
       ['Al recibir', [...o.estado_recibido, o.estado_recibido_otro && `Otro: ${o.estado_recibido_otro}`].filter(Boolean).join(', ')],
       ['Técnico', o.tecnico], ['Recibió', `${o.creado_por} · ${fechaCorta.format(new Date(o.creado_en))}`],
@@ -276,8 +276,8 @@ function vistaFicha({ orden: o, eventos, pagos, fotos }) {
     el('div', { class: 'st-cuerpo lista st-ficha' },
       seccion('👤 Cliente y equipo', datosCliente,
         el('div', { class: 'st-botones' },
-          o.telefono ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => wa.abrirWhatsApp(o.telefono, `Hola ${o.cliente.split(' ')[0]} 👋, le escribe *RH Tecnology*.`) }, '💬 WhatsApp') : null,
-          o.telefono ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => avisarCliente(o) }, '🔁 Reenviar recibido') : null,
+          wa.puedeWhatsApp(o) ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => wa.abrirWhatsApp(o.telefono, `Hola ${o.cliente.split(' ')[0]} 👋, le escribe *RH Tecnology*.`) }, '💬 WhatsApp') : null,
+          wa.puedeWhatsApp(o) ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => avisarCliente(o) }, '🔁 Reenviar recibido') : null,
           !entregado ? el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => avisarTecnico(o) }, `📣 Avisar a ${wa.AVISO_TALLER.nombre}`) : null,
           el('button', { type: 'button', class: 'btn btn-secundario', onclick: () => (entregado
             ? imprimirTicket('Recibo de entrega', ticketEntrega(o, pagos))
@@ -342,17 +342,7 @@ function seccionFotos(o, fotos, entregado) {
       el('figcaption', { text: `${f.etiqueta || MOMENTOS[f.momento]}${f.visible_cliente ? ' · 👁️' : ''}` })))) : null,
     borradas ? el('p', { class: 'st-nota', text: `🗑️ ${borradas} ${borradas === 1 ? 'foto se borró' : 'fotos se borraron'} sola${borradas === 1 ? '' : 's'} (pasó 1 mes).` }) : null,
     !vivas.length && !borradas ? el('p', { class: 'st-nota', text: 'Sin fotos todavía.' }) : null,
-    !entregado ? el('div', { class: 'st-botones' }, botonFoto(o)) : null);
-}
-
-function botonFoto(o) {
-  const entrada = el('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true,
-    onchange: async (e) => {
-      const archivo = e.target.files?.[0];
-      e.target.value = '';
-      if (archivo) await agregarFoto(o, archivo);
-    } });
-  return el('label', { class: 'btn btn-secundario' }, '📷 Agregar foto', entrada);
+    !entregado ? botonesFoto((archivos) => agregarFotos(o, archivos), { camara: '📷 Tomar foto', galeria: '🖼️ Desde galería' }) : null);
 }
 
 function seccionDinero(o, pagos, entregado) {
@@ -422,11 +412,11 @@ async function editarTrabajos(o) {
   const r = await abrirHoja('🧾 Trabajos y precios', (cerrar) => {
     const editor = crearEditorTrabajos({ trabajos: trabajosDe(o), descuento: o.descuento });
     const motivo = campoTexto('¿Por qué cambia? (opcional, queda en el historial)', { placeholder: 'Ej: Después de la pantalla, el pin tampoco cargaba' });
-    const avisar = el('input', { type: 'checkbox', checked: Boolean(o.telefono) });
+    const avisar = el('input', { type: 'checkbox', checked: wa.puedeWhatsApp(o) });
     return [
       el('p', { class: 'st-nota', text: `Total actual: ${pesos(o.precio)}` }),
       editor.nodo, motivo.nodo,
-      o.telefono ? el('label', { class: 'st-check' }, avisar, 'Avisar al cliente por WhatsApp si cambia el total') : null,
+      wa.puedeWhatsApp(o) ? el('label', { class: 'st-check' }, avisar, 'Avisar al cliente por WhatsApp si cambia el total') : null,
       botonesHoja(cerrar, 'Guardar', () => {
         const v = editor.valor();
         if (!v.trabajos.length) { toast('Agrega al menos un trabajo'); return; }
@@ -436,7 +426,7 @@ async function editarTrabajos(o) {
   });
   if (!r) return;
   const n = await trabajar(datos.guardarTrabajos(o.id, r.trabajos, r.descuento, r.motivo), '🧾 Trabajos guardados');
-  if (n && r.avisar && o.telefono && r.total !== o.precio) {
+  if (n && r.avisar && wa.puedeWhatsApp(o) && r.total !== o.precio) {
     wa.abrirWhatsApp(o.telefono, wa.mensajePrecio({ ...o, trabajos: r.trabajos, descuento: r.descuento, precio: r.total }, o.precio, r.motivo));
     datos.agregarEvento(o.id, 'whatsapp', `Se avisó al cliente el nuevo valor (${pesos(r.total)}).`).catch(() => {});
   }
@@ -455,26 +445,35 @@ async function registrarAbono(o) {
 
 
 
-async function agregarFoto(o, archivo) {
-  let blob;
+/** Agrega una o varias fotos (cámara o galería). Se escribe qué muestran y en qué momento van. */
+async function agregarFotos(o, archivos) {
+  let blobs;
   try {
-    const foto = await prepararFoto(archivo, 1100);
-    blob = await (await fetch(`data:${foto.mime};base64,${foto.base64}`)).blob();
+    blobs = await Promise.all(archivos.map((a) => fotoABlob(a)));
   } catch {
     toast('No se pudo leer la foto.');
     return;
   }
-  const r = await abrirHoja('📷 Nueva foto', (cerrar) => {
+  const r = await abrirHoja(blobs.length === 1 ? '📷 Nueva foto' : `📷 ${blobs.length} fotos nuevas`, (cerrar) => {
     let momento = o.estado === 'activo' ? 'trabajo' : 'resultado';
-    const etiqueta = campoTexto('¿Qué muestra?', { placeholder: 'Ej: Tarjeta de carga dañada' });
+    const etiqueta = campoTexto(blobs.length === 1 ? '¿Qué muestra?' : '¿Qué muestran? (aplica a todas)', { placeholder: 'Ej: Tarjeta de carga dañada' });
     return [
-      el('img', { class: 'st-vista-previa', src: URL.createObjectURL(blob), alt: '' }),
+      el('div', { class: 'st-fotos' }, ...blobs.map((b) => el('figure', { class: 'st-foto' }, el('img', { src: URL.createObjectURL(b), alt: '' })))),
       etiqueta.nodo,
       selectorUnico(Object.entries(MOMENTOS), momento, (v) => { momento = v; }),
-      botonesHoja(cerrar, 'Guardar foto', () => cerrar({ etiqueta: etiqueta.entrada.value.trim(), momento })),
+      botonesHoja(cerrar, blobs.length === 1 ? 'Guardar foto' : `Guardar ${blobs.length} fotos`, () => cerrar({ etiqueta: etiqueta.entrada.value.trim(), momento })),
     ];
   });
-  if (r) await trabajar(datos.subirFoto(o.id, blob, r.etiqueta, r.momento), '📷 Foto guardada');
+  if (!r) return;
+  try {
+    for (const b of blobs) await datos.subirFoto(o.id, b, r.etiqueta, r.momento);
+    toast(blobs.length === 1 ? '📷 Foto guardada' : `📷 ${blobs.length} fotos guardadas`);
+    await recargar();
+  } catch (error) {
+    console.error(error);
+    toast(error.message || 'No se pudieron guardar las fotos.', 5000);
+    await recargar();
+  }
 }
 
 async function marcarClave(o, indice, funciono) {
@@ -543,6 +542,8 @@ async function editarDatos(o) {
       llego_con_otro: campoTexto('Llegó con · otro (escribe)', { value: o.llego_con_otro, placeholder: 'Ej: llavero' }),
       estado_recibido_otro: campoTexto('Estado al recibir · otro (escribe)', { value: o.estado_recibido_otro, placeholder: 'Ej: tapa despegada' }),
     };
+    let sinWhatsApp = Boolean(o.sin_whatsapp);
+    const cajaSinWa = el('input', { type: 'checkbox', checked: sinWhatsApp, onchange: (e) => { sinWhatsApp = e.target.checked; } });
     let tecnico = o.tecnico;
     // Si antes se guardó algo que ya no está en las opciones, igual se muestra para poder quitarlo
     let llegoCon = [...(o.llego_con ?? [])];
@@ -551,6 +552,7 @@ async function editarDatos(o) {
     const opcionesEstado = [...new Set([...ESTADO_RECIBIDO, ...estadoRecibido])];
     const texto = (x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v.entrada.value.trim()]));
     return [...Object.values(c).map((x) => x.nodo),
+      el('label', { class: 'st-check' }, cajaSinWa, '📵 Este cliente no tiene WhatsApp'),
       el('span', { class: 'st-etiqueta', text: 'Técnico' }),
       selectorUnico(TECNICOS.map((t) => [t, `🔧 ${t}`]), tecnico, (v) => { tecnico = v; }),
       el('span', { class: 'st-etiqueta', text: 'Llegó con' }),
@@ -560,7 +562,7 @@ async function editarDatos(o) {
       botonesHoja(cerrar, 'Guardar', () => {
         const d = texto(c);
         if (!d.cliente) { toast('Escribe el nombre del cliente'); return; }
-        cerrar({ ...d, ...texto(otros), tecnico, llego_con: llegoCon, estado_recibido: estadoRecibido });
+        cerrar({ ...d, ...texto(otros), tecnico, sin_whatsapp: sinWhatsApp, llego_con: llegoCon, estado_recibido: estadoRecibido });
       })];
   });
   if (r) await trabajar(datos.actualizarOrden(o.id, r), '✏️ Datos actualizados');
@@ -572,32 +574,36 @@ async function marcarListo(o) {
   const trabajos = trabajosDe(o).map((t) => t.descripcion);
   const pasos = trabajos.length ? trabajos : eventos.filter((e) => e.tipo === 'trabajo').map((e) => e.texto);
   const vivas = fotos.filter((f) => !f.borrada_en);
+  const conWhatsApp = wa.puedeWhatsApp(o);
   const r = await abrirHoja('✅ Listo para entregar', (cerrar) => {
     const resumen = campoTexto('Lo que se le hizo (una línea por cosa; así le llega al cliente)', { multilinea: true, value: pasos.join('\n') });
     resumen.entrada.rows = Math.min(6, Math.max(3, pasos.length + 1));
-    const elegidas = new Set(vivas.filter((f) => f.momento !== 'recibido').map((f) => f.id));
+    // Por defecto van TODAS las fotos (cómo llegó y lo que se hizo); se quitan tocándolas
+    const elegidas = new Set(vivas.map((f) => f.id));
     const fotosNodo = vivas.length ? el('div', { class: 'st-fotos st-elegir' }, ...vivas.map((f) => {
       const fig = el('figure', { class: `st-foto ${elegidas.has(f.id) ? 'on' : ''}`, onclick: () => {
         elegidas.has(f.id) ? elegidas.delete(f.id) : elegidas.add(f.id);
         fig.classList.toggle('on', elegidas.has(f.id));
       } }, f.url ? el('img', { src: f.url, alt: '' }) : el('div', { class: 'st-foto-vacia', text: '📷' }), el('figcaption', { text: f.etiqueta || MOMENTOS[f.momento] }));
       return fig;
-    })) : el('p', { class: 'st-nota', text: 'No hay fotos para enviar (puedes agregarlas antes).' });
+    })) : el('p', { class: 'st-nota st-aviso', text: 'No hay fotos. Puedes cerrar esta hoja y agregarlas antes; el enlace igual mostrará el resumen.' });
     return [
       resumen.nodo,
-      el('span', { class: 'st-etiqueta', text: '📷 Fotos que verá el cliente (toca para elegir)' }), fotosNodo,
-      o.telefono ? null : el('p', { class: 'st-nota st-aviso', text: 'Esta orden no tiene teléfono: no se enviará WhatsApp.' }),
-      botonesHoja(cerrar, o.telefono ? 'Enviar por WhatsApp y marcar listo' : 'Marcar listo', () => cerrar({
+      el('span', { class: 'st-etiqueta', text: '📷 Fotos que verá el cliente (toca para quitar o poner)' }), fotosNodo,
+      conWhatsApp ? el('p', { class: 'st-nota', text: '🔗 Al cliente le llega un enlace con el resumen: cómo llegó el equipo, lo que se le hizo y estas fotos.' })
+        : el('p', { class: 'st-nota st-aviso', text: o.sin_whatsapp ? '📵 Este cliente no tiene WhatsApp: no se envía nada. Puedes imprimirle el comprobante.' : 'Esta orden no tiene teléfono: no se enviará WhatsApp.' }),
+      botonesHoja(cerrar, conWhatsApp ? 'Enviar por WhatsApp y marcar listo' : 'Marcar listo', () => cerrar({
         pasos: resumen.entrada.value.split('\n').map((l) => l.trim()).filter(Boolean), fotos: [...elegidas],
       }), 'btn-whatsapp'),
     ];
   });
   if (!r) return;
   const n = await trabajar(datos.marcarListo(o.id, r.pasos.join(' · '), r.fotos), '✅ Marcado como listo');
-  if (n && o.telefono) {
-    const enlace = r.fotos.length ? wa.enlaceCliente(n.codigo ?? o.codigo) : '';
+  if (n && conWhatsApp) {
+    // El enlace va SIEMPRE: la página muestra el resumen aunque no haya fotos
+    const enlace = wa.enlaceCliente(n.codigo ?? o.codigo);
     wa.abrirWhatsApp(o.telefono, wa.mensajeListo({ ...o, ...n, pagado: o.pagado }, r.pasos, enlace));
-    datos.agregarEvento(o.id, 'whatsapp', 'Se avisó al cliente por WhatsApp que está listo.').catch(() => {});
+    datos.agregarEvento(o.id, 'whatsapp', `Se avisó al cliente por WhatsApp que está listo (con enlace al resumen y ${r.fotos.length} ${r.fotos.length === 1 ? 'foto' : 'fotos'}).`).catch(() => {});
   }
 }
 
@@ -605,7 +611,7 @@ async function devolver(o) {
   const r = await abrirHoja('↩️ Devolver sin reparar', (cerrar) => {
     const motivo = campoTexto('¿Por qué no se reparó? (obligatorio)', { multilinea: true, placeholder: 'Ej: No tiene arreglo / el cliente no aceptó el precio' });
     const cobro = campoTexto('Se cobra (revisión)', { dinero: true, value: 0, min: 0 });
-    const avisar = el('input', { type: 'checkbox', checked: Boolean(o.telefono) });
+    const avisar = el('input', { type: 'checkbox', checked: wa.puedeWhatsApp(o) });
     return [motivo.nodo, cobro.nodo, el('label', { class: 'st-check' }, avisar, 'Avisar al cliente por WhatsApp'),
       botonesHoja(cerrar, 'Devolver', () => {
         if (motivo.entrada.value.trim().length < 3) { toast('Escribe por qué no se reparó'); return; }
@@ -614,7 +620,7 @@ async function devolver(o) {
   });
   if (!r) return;
   const n = await trabajar(datos.devolverSinReparar(o.id, r.motivo, r.cobro), '↩️ Pasa a Por entregar (no reparado)');
-  if (n && r.avisar && o.telefono) {
+  if (n && r.avisar && wa.puedeWhatsApp(o)) {
     wa.abrirWhatsApp(o.telefono, wa.mensajeDevuelto({ ...o, precio: r.cobro }, r.motivo));
     datos.agregarEvento(o.id, 'whatsapp', 'Se avisó al cliente que no se pudo reparar.').catch(() => {});
   }
@@ -626,7 +632,7 @@ async function reabrir(o) {
 }
 
 function recordar(o) {
-  if (!o.telefono) { toast('Esta orden no tiene teléfono.'); return; }
+  if (!wa.puedeWhatsApp(o)) { toast(o.sin_whatsapp ? 'Este cliente no tiene WhatsApp.' : 'Esta orden no tiene teléfono.'); return; }
   wa.abrirWhatsApp(o.telefono, wa.mensajeRecordatorio(o, Math.max(1, dias(o.listo_en))));
   datos.agregarEvento(o.id, 'whatsapp', 'Se le recordó al cliente por WhatsApp.').catch(() => {});
 }
@@ -671,7 +677,7 @@ async function cobrarYEntregar(o) {
   if (n) {
     est.tab = 'entregado';
     volverALista();
-    if (o.telefono) {
+    if (wa.puedeWhatsApp(o)) {
       const enviar = await confirmar({ titulo: '🙌 ¿Enviar agradecimiento?', mensaje: 'Se abre WhatsApp Business con un mensaje de "equipo entregado, muchas gracias".',
         textoAceptar: '💬 Enviar', peligro: false });
       if (enviar) {
@@ -686,7 +692,7 @@ async function cobrarYEntregar(o) {
 
 /** Abre WhatsApp con el comprobante de recibido para el cliente. Sirve para enviar y para REENVIAR. */
 function avisarCliente(o, abono = o.pagado || 0) {
-  if (!o.telefono) { toast('Esta orden no tiene teléfono del cliente.'); return; }
+  if (!wa.puedeWhatsApp(o)) { toast(o.sin_whatsapp ? 'Este cliente no tiene WhatsApp.' : 'Esta orden no tiene teléfono del cliente.'); return; }
   wa.abrirWhatsApp(o.telefono, wa.mensajeRecibido(o, abono));
   datos.agregarEvento(o.id, 'whatsapp', 'Se envió el comprobante de recibido por WhatsApp.').catch(() => {});
 }
@@ -718,7 +724,8 @@ function hojaAvisos(o, abono) {
     };
     return [
       el('p', { class: 'st-nota', text: 'Toca cada botón: se abre WhatsApp con el mensaje ya escrito y solo tocas "Enviar".' }),
-      o.telefono ? boton('💬 Comprobante al cliente', 'btn-whatsapp', () => avisarCliente(o, abono)) : null,
+      wa.puedeWhatsApp(o) ? boton('💬 Comprobante al cliente', 'btn-whatsapp', () => avisarCliente(o, abono)) : null,
+      o.sin_whatsapp ? el('p', { class: 'st-nota st-aviso', text: '📵 Este cliente no tiene WhatsApp: imprímele el comprobante para entregárselo.' }) : null,
       boton(`🔧 Avisar a ${wa.AVISO_TALLER.nombre}`, 'btn-whatsapp', () => avisarTecnico(o)),
       boton('🖨️ Imprimir comprobante', 'btn-secundario', () => imprimirComprobante(o)),
       el('button', { type: 'button', class: 'btn btn-principal st-ancho', onclick: () => cerrar(true) }, 'Listo · ver la ficha'),
@@ -756,7 +763,7 @@ export async function datosParaCopia() {
 async function abrirRecibir() {
   est.vista = 'recibir';
   const f = {
-    cliente: '', telefono: '', equipo: '', imei: '', problema: '', abono: '', metodo_abono: 'efectivo',
+    cliente: '', telefono: '', sin_whatsapp: false, equipo: '', imei: '', problema: '', abono: '', metodo_abono: 'efectivo',
     tecnico: 'Osman', claves: [], llego_con: [], llego_con_otro: '', estado_recibido: [], estado_recibido_otro: '',
   };
   const fotos = [];
@@ -835,7 +842,7 @@ async function abrirRecibir() {
       estadoIA.textContent = '🔴 Grabando… di los datos del cliente y del equipo';
     } catch { toast('Permite el micrófono para dictar.'); }
   } }, '🎙️ Dictar');
-  const fotoIA = el('label', { class: 'st-ia-btn' }, '📷 Foto', el('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true,
+  const fotoIA = el('label', { class: 'st-ia-btn' }, '📷 Foto', el('input', { type: 'file', accept: 'image/*', hidden: true, /* sin "capture": el celular deja elegir cámara o galería */
     onchange: async (e) => {
       const a = e.target.files?.[0]; e.target.value = '';
       if (!a) return;
@@ -873,6 +880,7 @@ async function abrirRecibir() {
     el('div', { class: 'st-cuerpo lista st-form' },
       el('div', { class: 'st-ia' }, dictar, fotoIA, textoIA), estadoIA,
       el('div', { class: 'dos' }, campo('cliente', 'Cliente *', { autocomplete: 'off' }), campo('telefono', 'Teléfono (WhatsApp)', { inputmode: 'tel' })),
+      el('label', { class: 'st-check' }, el('input', { type: 'checkbox', onchange: (e) => { f.sin_whatsapp = e.target.checked; } }), '📵 Este cliente no tiene WhatsApp'),
       el('div', { class: 'dos' }, campo('equipo', 'Equipo', { placeholder: 'Ej: Redmi 13C · azul' }), campo('imei', 'IMEI (opcional)', { placeholder: '*#06#' })),
       campo('problema', '¿Qué tiene? (lo que dice el cliente)', { multilinea: true }),
       el('span', { class: 'st-etiqueta', text: '🧾 Trabajos y precios (puedes agregar varios)' }), editor.nodo,
@@ -884,12 +892,12 @@ async function abrirRecibir() {
       el('span', { class: 'st-etiqueta', text: 'Llegó con' }), chips('llego_con', LLEGO_CON), campo('llego_con_otro', 'Otro (escribe)', { placeholder: 'Ej: llavero' }),
       el('span', { class: 'st-etiqueta', text: 'Estado al recibir' }), chips('estado_recibido', ESTADO_RECIBIDO), campo('estado_recibido_otro', 'Otro (escribe)', { placeholder: 'Ej: tapa trasera despegada' }),
       el('span', { class: 'st-etiqueta', text: '📷 Fotos al recibir (opcional)' }), fotosCaja,
-      el('label', { class: 'btn btn-secundario' }, '📷 Tomar foto del equipo', el('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true,
-        onchange: async (e) => {
-          const a = e.target.files?.[0]; e.target.value = '';
-          if (!a) return;
-          try { const img = await prepararFoto(a, 1100); fotos.push(await (await fetch(`data:${img.mime};base64,${img.base64}`)).blob()); pintarFotos(); } catch { toast('No se pudo leer la foto.'); }
-        } })),
+      botonesFoto(async (archivos) => {
+        for (const a of archivos) {
+          try { fotos.push(await fotoABlob(a)); } catch { toast('No se pudo leer una foto.'); }
+        }
+        pintarFotos();
+      }, { camara: '📷 Tomar foto', galeria: '🖼️ Desde galería' }),
       el('p', { class: 'st-nota', text: `Condiciones: ${wa.NEGOCIO.condiciones} ${wa.NEGOCIO.firma}` }),
       guardar),
   );

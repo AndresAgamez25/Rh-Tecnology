@@ -3,21 +3,20 @@
 Cada vez que se publica un cambio, la app recibe un **número de versión** que se ve
 al final de la pantalla de inicio, por ejemplo:
 
-> Versión 214 · a1b2c3d · v4.0-whatsapp-fotos · 2026-11-30 12:40
+> Versión 214 · a1b2c3d · 2026-11-30 12:40
 
 - **214** = cuántos cambios lleva la app (sube sola, de uno en uno).
 - **a1b2c3d** = el código exacto de ese cambio.
-- **v4.0-whatsapp-fotos** = el nombre, si esa versión tiene etiqueta (las importantes).
 - Fecha y hora de Colombia en que se publicó.
 
-## Versiones con nombre (etiquetas)
+## Versiones importantes (códigos)
 
-| Etiqueta | Qué trae |
+| Código | Qué trae |
 |---|---|
-| `v2.0-servicio-tecnico` | Servicio técnico completo, página del cliente |
-| `v3.0-garantias` | Garantías (clientes y productos del local), corregir faltantes, sin repetidos |
-| `v3.1-impresion` | Impresión de tickets de 58 mm |
-| `v4.0-whatsapp-fotos` | Aviso a Osman, fotos desde galería, clientes sin WhatsApp, enlace con resumen y fotos |
+| `6f550ac` | Servicio técnico completo y página del cliente |
+| `21652a8` | Garantías, corregir faltantes, productos sin repetir |
+| `6156c77` | Impresión de tickets de 58 mm |
+| *(la más nueva)* | La que ves al final del inicio: aviso a Osman, galería, sin WhatsApp, enlace con resumen y fotos |
 
 ## Volver a una versión anterior (si algo sale mal)
 
@@ -26,8 +25,8 @@ Se hace desde el navegador, sin programar:
 1. Entra a **github.com/AndresAgamez25/Rh-Tecnology** → pestaña **Actions**.
 2. Elige **"Publicar en GitHub Pages"** (lista de la izquierda).
 3. Toca **"Run workflow"** (botón gris a la derecha).
-4. En **"Versión a publicar"** escribe la etiqueta (por ejemplo `v3.1-impresion`) o el código
-   de 7 letras de una versión que viste al final de la pantalla de inicio.
+4. En **"Código de la versión a publicar"** escribe el código de 7 caracteres (por ejemplo `6156c77`):
+   el de la tabla de arriba o el que viste al final de la pantalla de inicio.
 5. Toca **Run workflow**. En ~1 minuto la app queda en esa versión.
 6. En el celular, **cierra la app del todo y ábrela otra vez**.
 
@@ -41,10 +40,3 @@ Para volver a la más nueva: repite los pasos dejando **"Versión a publicar" va
   (columnas y funciones nuevas), así que una versión vieja de la app sigue funcionando
   con la base nueva; simplemente no usa lo nuevo.
 - Nunca se pierden datos al cambiar de versión.
-
-## Crear una etiqueta nueva (opcional, para quien programa)
-
-```
-git tag -a v4.1-nombre -m "Qué trae"
-git push origin v4.1-nombre
-```

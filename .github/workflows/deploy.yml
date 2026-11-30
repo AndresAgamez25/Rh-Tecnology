@@ -9,11 +9,11 @@ on:
   push:
     branches: [main]
   # Para VOLVER A UNA VERSIÓN ANTERIOR: Actions → "Publicar en GitHub Pages" → Run workflow
-  # y escribe la etiqueta (ej. v3.0-garantias) o el código de la versión. Vacío = la más reciente.
+  # y escribe el código de la versión (los 7 caracteres que se ven en la app). Vacío = la más reciente.
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versión a publicar: etiqueta (ej. v3.0-garantias) o código. Vacío = la más reciente'
+        description: 'Código de la versión a publicar (ej. 6156c77). Vacío = la más reciente'
         required: false
         default: ''
 
@@ -33,8 +33,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.version || github.sha }}
-          fetch-depth: 0   # historial completo: para numerar la versión
+          fetch-depth: 0   # historial completo: para numerar la versión y poder volver atrás
+
+      # Volver a una versión anterior (solo si se escribió un código)
+      - name: Elegir la versión
+        if: ${{ inputs.version != '' }}
+        env:
+          VERSION_ELEGIDA: ${{ inputs.version }}
+        run: |
+          git checkout --detach "$VERSION_ELEGIDA"
+          git log -1 --oneline
 
       - uses: actions/setup-node@v4
         with:

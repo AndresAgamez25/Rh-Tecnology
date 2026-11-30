@@ -14,7 +14,10 @@
 import { el, toast } from './ui.js';
 import { abrirHoja } from './servicio/hoja.js';
 
-export const ANCHO = 32; // letras por renglón en papel de 58 mm
+export const ANCHO = 32; // letras por renglón al imprimir con RawBT (la impresora corta sola el ancho)
+// Por el computador (driver de Windows) el área imprimible de una impresora de 58 mm es de ~48 mm,
+// no los 58 mm del papel: por eso ahí se usan menos letras por renglón (si algo se corta, bájalo a 26).
+export const ANCHO_NAVEGADOR = 28;
 const esAndroid = () => /android/i.test(navigator.userAgent);
 
 // ── Texto que la impresora entiende ──────────────────────────
@@ -53,15 +56,14 @@ export function par(izq, der, ancho = ANCHO) {
 }
 
 /** Convierte el ticket a renglones de texto plano (sirve para la vista previa y el computador). */
-export function aRenglones(ticket) {
+export function aRenglones(ticket, ancho = ANCHO) {
   const salida = [];
   for (const r of ticket) {
-    if (r.linea) salida.push({ texto: '-'.repeat(ANCHO) });
+    if (r.linea) salida.push({ texto: '-'.repeat(ancho) });
     else if (r.espacio) salida.push({ texto: '' });
-    else if (r.par) par(...r.par).forEach((t) => salida.push({ texto: t, negrita: r.negrita }));
+    else if (r.par) par(r.par[0], r.par[1], ancho).forEach((t) => salida.push({ texto: t, negrita: r.negrita }));
     else {
-      const ancho = r.grande ? ANCHO / 2 : ANCHO;
-      envolver(r.texto, ancho).forEach((t) => salida.push({ texto: t, centro: r.centro, negrita: r.negrita, grande: r.grande }));
+      envolver(r.texto, r.grande ? Math.floor(ancho / 2) : ancho).forEach((t) => salida.push({ texto: t, centro: r.centro, negrita: r.negrita, grande: r.grande }));
     }
   }
   return salida;
@@ -99,12 +101,16 @@ function imprimirNavegador(ticket) {
   document.body.append(marco);
   const doc = marco.contentDocument;
   const estilo = doc.createElement('style');
-  estilo.textContent = '@page{size:58mm auto;margin:0}body{margin:0;padding:2mm 1.5mm;width:55mm;font:12px/1.25 "Courier New",monospace;color:#000}'
-    + 'p{margin:0;white-space:pre}.c{text-align:center}.n{font-weight:700}.g{font-size:20px;line-height:1.2}';
+  // 10 px en Courier = 6 px por letra: 28 letras = 168 px = 44,5 mm (cabe en los ~48 mm imprimibles)
+  estilo.textContent = '@page{size:58mm auto;margin:0}html,body{margin:0}body{padding:2mm 0 2mm 2mm;font:700 10px/1.3 "Courier New",monospace;color:#000}'
+    + 'p{margin:0;white-space:pre}.c{text-align:center}.g{font-size:20px;line-height:1.2}';
   doc.head.append(estilo);
-  for (const r of aRenglones(ticket)) {
+  // Los renglones centrados se rellenan con espacios para centrarlos en el ancho real del ticket
+  const renglones = [...aRenglones(ticket, ANCHO_NAVEGADOR), { texto: '' }, { texto: '' }, { texto: '' }, { texto: '.' }]; // espacio para rasgar
+  for (const r of renglones) {
     const p = doc.createElement('p');
-    p.className = [r.centro && 'c', r.negrita && 'n', r.grande && 'g'].filter(Boolean).join(' ');
+    p.className = [r.centro && 'c', r.grande && 'g'].filter(Boolean).join(' ');
+    p.style.width = `${ANCHO_NAVEGADOR * 6}px`; // 6 px por letra a 10 px (en px, no en ch: la letra grande es el doble)
     p.textContent = r.texto || ' ';
     doc.body.append(p);
   }
